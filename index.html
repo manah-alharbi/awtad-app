@@ -110,7 +110,7 @@
   async function swReg() {
     if (reg) return reg;
     if (!("serviceWorker" in navigator)) throw "المتصفح ما يدعم خدمة الخلفية";
-    reg = await navigator.serviceWorker.register("sw.js");
+    reg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
     await navigator.serviceWorker.ready;
     return reg;
   }

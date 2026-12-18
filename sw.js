@@ -2,6 +2,13 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 
+// ملفات الصفحة نفسها: دايماً نتأكد من السيرفر (بدون انتظار 10 دقائق)، عشان التحديثات توصل على طول
+self.addEventListener("fetch", e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== "GET" || u.origin !== self.location.origin) return;
+  e.respondWith(fetch(e.request, { cache: "no-cache" }).catch(() => fetch(e.request)));
+});
+
 self.addEventListener("push", e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : "" }; }
