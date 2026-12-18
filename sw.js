@@ -17,15 +17,32 @@ self.addEventListener("push", e => {
     icon: "icons/icon-192.png",
     badge: "icons/icon-192.png",
     tag: d.tag || undefined,
-    data: { url: d.url || "./" },
+    data: { url: d.url || "./", k: d.k || "" },
     actions: Array.isArray(d.actions) ? d.actions : []
   }));
 });
+
+importScripts("config.js");
+
+// زر موافق/رفض من الإشعار: ينفّذ القرار بدون فتح التطبيق، ولو فشل يفتح التطبيق
+async function runAct(k, a) {
+  const cfg = self.AWTAD_CFG || {};
+  const r = await fetch(cfg.appUrl + "?wp=act&k=" + encodeURIComponent(k) + "&a=" + a, { mode: "cors" });
+  const j = await r.json();
+  await self.registration.showNotification(j.ok ? "تم" : "ما تم", {
+    body: j.msg || "", icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "act-" + k
+  });
+  return !!j.ok;
+}
 
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   const d = e.notification.data || {};
   const target = new URL(d.url || "./", self.registration.scope).href;
+  if ((e.action === "ok" || e.action === "no") && d.k) {
+    e.waitUntil(runAct(d.k, e.action).catch(() => self.clients.openWindow(target)));
+    return;
+  }
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of all) {
