@@ -6,7 +6,11 @@ self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== self.location.origin) return;
-  e.respondWith(fetch(e.request, { cache: "no-cache" }).catch(() => fetch(e.request)));
+  // نسخة احتياطية للصفحة نفسها، عشان تفتح وتعرض «ما فيه اتصال» حتى بدون نت
+  e.respondWith(fetch(e.request, { cache: "no-cache" }).then(r => {
+    if (r && r.ok) { const c = r.clone(); caches.open("shell1").then(x => x.put(e.request, c)).catch(() => {}); }
+    return r;
+  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || fetch(e.request))));
 });
 
 self.addEventListener("push", e => {

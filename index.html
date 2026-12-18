@@ -15,6 +15,7 @@
   html,body{margin:0;height:100%;background:#fff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#1d2b27}
   #app{position:fixed;inset:0;width:100%;height:100%;border:0;padding-top:env(safe-area-inset-top);box-sizing:border-box}
   #noapp{padding:30px;text-align:center;color:#6b7b76}
+  #offl{position:fixed;inset:0;z-index:15;background:#fff;padding:60px 30px;text-align:center;line-height:1.8}
   .sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.35);display:none;align-items:flex-end}
   .sheet.on{display:flex}
   .card{background:#fff;width:100%;max-width:520px;margin:0 auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:88%;overflow:auto;box-shadow:0 -4px 20px rgba(0,0,0,.2);font-size:15px;line-height:1.6}
@@ -35,6 +36,7 @@
 <body>
 <iframe id="app" title="أوتاد ريفيرا" allow="camera; microphone; geolocation; clipboard-write"></iframe>
 <div id="noapp" hidden>رابط التطبيق مو مضبوط في config.js</div>
+<div id="offl" hidden><div class="big">📴</div><b>ما فيه اتصال بالنت</b><div class="mut">أول ما يرجع النت يفتح التطبيق تلقائياً، وأي إنجاز أو صور حفظتها وأنت بدون نت بتنرسل لحالها.</div></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="إشعارات الجوال"><div class="card" id="card"></div></div>
 
 <script src="config.js"></script>
@@ -75,6 +77,36 @@
   // رسائل التطبيق: الجلسة (الآيفون يمسح تخزين صفحة قوقل داخل الإطار) والإشعارات
   function fromApp(o) { return /^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(o) || o === "https://script.google.com"; }
   function toApp(m) { if (appWin && appOrigin) try { appWin.postMessage(m, appOrigin); } catch (e) {} }
+  // عمليات «بدون نت» (إنجاز + مرفقات): تنحفظ هنا لأن الآيفون يمسح تخزين صفحة قوقل داخل الإطار
+  var oqDb = null;
+  function oqOpen(cb) {
+    if (oqDb) return cb(oqDb);
+    try {
+      var r = indexedDB.open("awtadQ", 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore("ops", { keyPath: "id" }); };
+      r.onsuccess = function () { oqDb = r.result; cb(oqDb); };
+      r.onerror = function () { cb(null); };
+    } catch (e) { cb(null); }
+  }
+  function oqDo(m) {
+    var reply = function (v) { toApp({ awtad: "oqRes", rid: m.rid, v: v }); };
+    oqOpen(function (db) {
+      if (!db) return reply(null);
+      try {
+        if (m.awtad === "oqAll") {
+          var q = db.transaction("ops").objectStore("ops").getAll();
+          q.onsuccess = function () { reply((q.result || []).sort(function (a, b) { return a.id - b.id; })); };
+          q.onerror = function () { reply([]); };
+        } else {
+          var tx = db.transaction("ops", "readwrite"), st = tx.objectStore("ops");
+          if (m.awtad === "oqPut") { if (!m.op || typeof m.op.id !== "number") return reply(null); st.put(m.op); } else st.delete(m.id);
+          tx.oncomplete = function () { reply(true); };
+          tx.onerror = function () { reply(null); };
+        }
+      } catch (e) { reply(null); }
+    });
+  }
+
   window.addEventListener("message", function (e) {
     if (!fromApp(e.origin) || !e.data || typeof e.data.awtad !== "string") return;
     var m = e.data;
@@ -87,11 +119,16 @@
       else if (m.awtad === "ready") { logEv("التطبيق جاهز"); onReady(false); }
       else if (m.awtad === "onboard") { onReady(true); }
       else if (m.awtad === "subOk") { onSubOk(m); }
+      else if (m.awtad === "oqPing") { toApp({ awtad: "oqPong" }); }
+      else if (m.awtad === "oqAll" || m.awtad === "oqPut" || m.awtad === "oqDel") { oqDo(m); }
     } catch (err) { console.warn("msg", err); }
   });
 
   var src = appSrc();
-  if (src) $("app").src = src; else { $("app").hidden = true; $("noapp").hidden = false; }
+  if (src && !navigator.onLine) {
+    $("offl").hidden = false; logEv("فتح بدون نت");
+    window.addEventListener("online", function () { $("offl").hidden = true; $("app").src = src; }, { once: true });
+  } else if (src) $("app").src = src; else { $("app").hidden = true; $("noapp").hidden = false; }
 
   // خدمة الخلفية
   async function swReg() {
