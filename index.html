@@ -56,8 +56,23 @@
     var u = new URL(CFG.appUrl);
     var q = new URL(fromUrl || location.href).searchParams;
     q.forEach(function (v, k) { u.searchParams.set(k, v); });
+    u.searchParams.set("shell", "1");
     return u.href;
   }
+
+  // حفظ جلسة الدخول هنا: الآيفون يمسح تخزين صفحة قوقل داخل الإطار كل ما ينقفل التطبيق
+  var TOK_KEY = "awtad_tok";
+  function fromApp(o) { return /^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(o) || o === "https://script.google.com"; }
+  window.addEventListener("message", function (e) {
+    if (!fromApp(e.origin) || !e.data || typeof e.data.awtad !== "string") return;
+    var m = e.data;
+    try {
+      if (m.awtad === "hello") e.source.postMessage({ awtad: "tok", t: localStorage.getItem(TOK_KEY) || "" }, e.origin);
+      else if (m.awtad === "tokSet" && typeof m.t === "string" && m.t.length < 500) localStorage.setItem(TOK_KEY, m.t);
+      else if (m.awtad === "tokDel") localStorage.removeItem(TOK_KEY);
+    } catch (err) { console.warn("tok", err); }
+  });
+
   var src = appSrc();
   if (src) $("app").src = src; else { $("app").hidden = true; $("noapp").hidden = false; }
 
