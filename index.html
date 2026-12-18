@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>أوتاد ريفيرا</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="أوتاد">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0e6b58">
+<style>
+  html,body{margin:0;height:100%;background:#fff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+  #app{position:fixed;inset:0;width:100%;height:100%;border:0;padding-top:env(safe-area-inset-top);box-sizing:border-box}
+  #bell{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:10;width:46px;height:46px;border-radius:50%;border:0;background:#0e6b58;color:#fff;font-size:22px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+  #panel{position:fixed;inset:auto 0 0 0;z-index:11;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.2);padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:85%;overflow:auto;display:none;font-size:14px;color:#1d2b27}
+  #panel.on{display:block}
+  #panel h3{margin:0 0 8px;color:#0e6b58}
+  .ln{display:flex;justify-content:space-between;border-bottom:1px solid #e3e9e7;padding:6px 0}
+  .y{color:#0e6b58;font-weight:600}.n{color:#c0392b;font-weight:600}
+  .b{display:block;width:100%;border:0;border-radius:10px;padding:11px;font-size:15px;font-weight:600;background:#0e6b58;color:#fff;margin-top:10px}
+  .b.g{background:#fff;color:#0e6b58;border:1px solid #0e6b58}
+  #tok{width:100%;box-sizing:border-box;height:80px;font-size:11px;direction:ltr;margin-top:8px;display:none}
+  #msg{margin-top:8px;font-size:13px;color:#6b7b76;white-space:pre-wrap}
+  #noapp{padding:30px;text-align:center;color:#6b7b76}
+</style>
+</head>
+<body>
+<iframe id="app" title="أوتاد ريفيرا" allow="camera; microphone; geolocation; clipboard-write"></iframe>
+<div id="noapp" hidden>رابط التطبيق مو مضبوط في config.js</div>
+
+<button id="bell" aria-label="الإشعارات">🔔</button>
+<div id="panel" role="dialog" aria-label="تجربة الإشعارات">
+  <h3>🔔 تجربة الإشعارات</h3>
+  <div id="diag"></div>
+  <button class="b" id="enable">تفعيل الإشعارات</button>
+  <button class="b g" id="local">إشعار تجربة من الجهاز</button>
+  <textarea id="tok" readonly></textarea>
+  <button class="b g" id="copy" hidden>نسخ رمز الجهاز</button>
+  <div id="msg"></div>
+  <button class="b g" id="close">إغلاق</button>
+</div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  var CFG = self.AWTAD_CFG || {};
+  var $ = function (id) { return document.getElementById(id); };
+  var say = function (t) { $("msg").textContent = t; };
+
+  // فتح التطبيق داخل الإطار، مع تمرير ?task= لو جا من إشعار
+  function appSrc(fromUrl) {
+    if (!CFG.appUrl) return "";
+    var u = new URL(CFG.appUrl);
+    var q = new URL(fromUrl || location.href).searchParams;
+    q.forEach(function (v, k) { u.searchParams.set(k, v); });
+    return u.href;
+  }
+  var src = appSrc();
+  if (src) $("app").src = src; else { $("app").hidden = true; $("noapp").hidden = false; }
+
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  var reg = null;
+
+  function diag() {
+    var rows = [
+      ["الجهاز", isIOS ? "آيفون / آيباد" : "غيره"],
+      ["مفتوح من الشاشة الرئيسية", standalone],
+      ["المتصفح يدعم الإشعارات", "Notification" in window],
+      ["خدمة الخلفية", "serviceWorker" in navigator],
+      ["Push", "PushManager" in window],
+      ["الإذن", "Notification" in window ? Notification.permission : "—"],
+      ["رابط التطبيق مضبوط", !!CFG.appUrl]
+    ];
+    $("diag").innerHTML = rows.map(function (r) {
+      var v = r[1] === true ? '<span class="y">✓</span>' : r[1] === false ? '<span class="n">✖</span>' : r[1];
+      return '<div class="ln"><span>' + r[0] + "</span><span>" + v + "</span></div>";
+    }).join("");
+    if (isIOS && !standalone) say("في الآيفون لازم تضيف الصفحة للشاشة الرئيسية أول: من سفاري اضغط زر المشاركة ⬆︎ ثم «إضافة إلى الشاشة الرئيسية»، وافتحها من الأيقونة.");
+  }
+
+  async function swReg() {
+    if (reg) return reg;
+    if (!("serviceWorker" in navigator)) throw "المتصفح ما يدعم خدمة الخلفية";
+    reg = await navigator.serviceWorker.register("sw.js");
+    await navigator.serviceWorker.ready;
+    return reg;
+  }
+  swReg().catch(function (e) { console.warn("sw", e); });
+
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", function (e) {
+    if (e.data && e.data.awtad === "open" && e.data.url) { var s = appSrc(e.data.url); if (s) $("app").src = s; }
+  });
+
+  $("bell").onclick = function () { diag(); $("panel").classList.add("on"); };
+  $("close").onclick = function () { $("panel").classList.remove("on"); };
+
+  $("enable").onclick = async function () {
+    try {
+      if (!("Notification" in window)) throw isIOS && !standalone ? "أضف الصفحة للشاشة الرئيسية أول وافتحها من الأيقونة" : "المتصفح ما يدعم الإشعارات";
+      var p = await Notification.requestPermission();
+      diag();
+      if (p !== "granted") throw "ما انعطى الإذن. فعّله من إعدادات الجوال ← الإشعارات ← أوتاد";
+      var r = await swReg();
+      if (!CFG.appUrl) throw "رابط التطبيق مو مضبوط";
+      say("جاري تسجيل الجهاز…");
+      var k = await (await fetch(CFG.appUrl + "?wp=key")).json();
+      if (!k.ok) throw k.err || "ما قدرت أجيب مفتاح السيرفر";
+      var sub = await r.pushManager.getSubscription();
+      if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(k.key) });
+      var js = JSON.stringify(sub.toJSON());
+      $("tok").value = js; $("tok").style.display = "block"; $("copy").hidden = false;
+      say("✓ تم تسجيل الجهاز. جاري إرسال إشعار تجربة من السيرفر… اقفل التطبيق وشوف شاشة القفل.");
+      var t = await (await fetch(CFG.appUrl + "?wp=test&sub=" + encodeURIComponent(toB64u(js)))).json();
+      say(t.ok ? "✅ السيرفر أرسل الإشعار. لو ما وصلك خلال دقيقة قلي." : "⚠ السيرفر ما قدر يرسل: " + (t.err || ("رمز " + t.code)));
+    } catch (e) { say("⚠ " + (e && e.message || e)); }
+  };
+
+  $("local").onclick = async function () {
+    try {
+      if (!("Notification" in window) || Notification.permission !== "granted") throw "فعّل الإشعارات أول";
+      var r = await swReg();
+      await r.showNotification("أوتاد ريفيرا", { body: "هذا إشعار تجربة من الجهاز ✅", icon: "icons/icon-192.png", data: { url: "./" } });
+      say("✓ انرسل إشعار تجربة. إذا ما شفته، اقفل التطبيق وشوف شاشة القفل.");
+    } catch (e) { say("⚠ " + (e && e.message || e)); }
+  };
+
+  $("copy").onclick = async function () {
+    try { await navigator.clipboard.writeText($("tok").value); say("✓ انسخ الرمز"); }
+    catch (e) { $("tok").select(); document.execCommand("copy"); say("✓ انسخ الرمز"); }
+  };
+
+  function b64u(s) {
+    s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "=";
+    return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); });
+  }
+  function toB64u(str) {
+    var bytes = new TextEncoder().encode(str), bin = "";
+    bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  diag();
+})();
+</script>
+</body>
+</html>
