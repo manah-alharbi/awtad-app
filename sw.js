@@ -21,7 +21,7 @@ self.addEventListener("push", e => {
     icon: "icons/icon-192.png",
     badge: "icons/icon-192.png",
     tag: d.tag || undefined,
-    data: { url: d.url || "./", k: d.k || "" },
+    data: { url: d.url || "./", k: d.k || "", nav: d.nav && typeof d.nav === "object" ? d.nav : null },
     actions: Array.isArray(d.actions) ? d.actions : []
   }));
 });
@@ -42,7 +42,9 @@ async function runAct(k, a) {
 self.addEventListener("notificationclick", e => {
   e.notification.close();
   const d = e.notification.data || {};
-  const target = new URL(d.url || "./", self.registration.scope).href;
+  // أزرار تفتح التطبيق على مكان معيّن (مثل أزرار العائق: رد، حوّل، الموعد)
+  const nav = d.nav && e.action && d.nav[e.action] ? d.nav[e.action] : "";
+  const target = new URL(nav || d.url || "./", self.registration.scope).href;
   if ((e.action === "ok" || e.action === "no") && d.k) {
     e.waitUntil(runAct(d.k, e.action).catch(() => self.clients.openWindow(target)));
     return;
