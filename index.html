@@ -77,6 +77,7 @@
     try {
       if (m.awtad === "hello") { var had = localStorage.getItem(TOK_KEY) || ""; e.source.postMessage({ awtad: "tok", t: had }, e.origin); logEv("التطبيق طلب الجلسة: " + (had ? "انعطى" : "ما فيه")); }
       else if (m.awtad === "tokSet" && typeof m.t === "string" && m.t.length < 500) { localStorage.setItem(TOK_KEY, m.t); logEv("انحفظت الجلسة"); }
+      else if (m.awtad === "reload") { logEv("تحديث التطبيق"); location.reload(); }
       else if (m.awtad === "tokDel") { var was = !!localStorage.getItem(TOK_KEY); localStorage.removeItem(TOK_KEY); logEv("انمسحت الجلسة" + (was ? "" : " (كانت فاضية)")); }
     } catch (err) { console.warn("tok", err); }
   });
