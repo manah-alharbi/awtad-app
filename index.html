@@ -107,6 +107,57 @@
     });
   }
 
+  // تسجيل الصوت هنا: الإطار اللي داخله التطبيق (من قوقل) ما يسمح بالمايك
+  // الصوت يتحول WAV 16kHz أحادي ويروح للتطبيق، وما ينحفظ في أي مكان
+  var rec = { s: null, mr: null, chunks: [], rid: 0, t: 0, timer: null, cancel: false };
+  function recClean() { clearTimeout(rec.timer); if (rec.s) try { rec.s.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} rec.s = null; rec.mr = null; }
+  function recStart(m) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return toApp({ awtad: "recSt", rid: m.rid, ok: false, err: "unsupported" });
+    if (rec.mr && rec.mr.state !== "inactive") { rec.cancel = true; try { rec.mr.stop(); } catch (e) {} }
+    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }).then(function (st) {
+      recClean(); rec.s = st; rec.chunks = []; rec.rid = m.rid; rec.cancel = false;
+      var mr = new MediaRecorder(st); rec.mr = mr;
+      mr.ondataavailable = function (e) { if (e.data && e.data.size) rec.chunks.push(e.data); };
+      mr.onstop = recDone;
+      mr.start(); rec.t = Date.now();
+      rec.timer = setTimeout(recStop, 60000);
+      toApp({ awtad: "recSt", rid: m.rid, ok: true });
+      logEv("بدأ تسجيل صوت");
+    }).catch(function (e) { toApp({ awtad: "recSt", rid: m.rid, ok: false, err: (e && e.name) || "err" }); logEv("المايك رفض: " + ((e && e.name) || e)); });
+  }
+  function recStop() { if (rec.mr && rec.mr.state !== "inactive") { rec.cancel = false; try { rec.mr.stop(); } catch (e) {} } }
+  function recCancel() { if (rec.mr && rec.mr.state !== "inactive") { rec.cancel = true; try { rec.mr.stop(); } catch (e) {} } else recClean(); }
+  function recDone() {
+    var rid = rec.rid, sec = Math.round((Date.now() - rec.t) / 1000), cancel = rec.cancel, mr = rec.mr;
+    var type = (mr && mr.mimeType) || (rec.chunks[0] && rec.chunks[0].type) || "";
+    var blob = new Blob(rec.chunks, type ? { type: type } : undefined); rec.chunks = []; recClean();
+    if (cancel) return;
+    (blob.arrayBuffer ? blob.arrayBuffer() : new Response(blob).arrayBuffer()).then(toWav).then(function (b64) {
+      toApp({ awtad: "recRes", rid: rid, ok: true, b64: b64, mime: "audio/wav", sec: sec });
+    }).catch(function (e) { toApp({ awtad: "recRes", rid: rid, ok: false, err: "decode" }); logEv("تحويل الصوت فشل: " + e); });
+  }
+  function toWav(ab) {
+    var AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+    return new Promise(function (res, rej) { ac.decodeAudioData(ab, res, rej); }).then(function (buf) {
+      try { ac.close(); } catch (e) {}
+      var sr = 16000, ratio = buf.sampleRate / sr, n = Math.floor(buf.length / ratio), ch = buf.numberOfChannels, d = [];
+      for (var c = 0; c < ch; c++) d.push(buf.getChannelData(c));
+      var out = new DataView(new ArrayBuffer(44 + n * 2)), str = function (o, t) { for (var i = 0; i < t.length; i++) out.setUint8(o + i, t.charCodeAt(i)); };
+      str(0, "RIFF"); out.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt "); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+      out.setUint32(24, sr, true); out.setUint32(28, sr * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); str(36, "data"); out.setUint32(40, n * 2, true);
+      for (var i = 0; i < n; i++) {
+        var a = Math.floor(i * ratio), b = Math.min(buf.length, Math.floor((i + 1) * ratio)), sum = 0, k = 0;
+        for (var j = a; j < Math.max(b, a + 1); j++) for (c = 0; c < ch; c++) { sum += d[c][j] || 0; k++; }
+        var v = Math.max(-1, Math.min(1, k ? sum / k : 0));
+        out.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+      }
+      var u = new Uint8Array(out.buffer), bin = "";
+      for (var q = 0; q < u.length; q += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(q, q + 0x8000));
+      return btoa(bin);
+    });
+  }
+  document.addEventListener("visibilitychange", function () { if (document.hidden) recCancel(); });
+
   window.addEventListener("message", function (e) {
     if (!fromApp(e.origin) || !e.data || typeof e.data.awtad !== "string") return;
     var m = e.data;
@@ -120,6 +171,10 @@
       else if (m.awtad === "onboard") { onReady(true); }
       else if (m.awtad === "subOk") { onSubOk(m); }
       else if (m.awtad === "oqPing") { toApp({ awtad: "oqPong" }); }
+      else if (m.awtad === "recPing") { toApp({ awtad: "recPong" }); }
+      else if (m.awtad === "recStart") { recStart(m); }
+      else if (m.awtad === "recStop") { recStop(); }
+      else if (m.awtad === "recCancel") { recCancel(); }
       else if (m.awtad === "oqAll" || m.awtad === "oqPut" || m.awtad === "oqDel") { oqDo(m); }
     } catch (err) { console.warn("msg", err); }
   });
