@@ -159,14 +159,14 @@
       return btoa(bin);
     });
   }
-  // ملفات التصدير: تنفتح من هنا (قائمة المشاركة ما تشتغل من إطار قوقل). التنزيل المباشر من أيقونة الآيفون يجمّد التطبيق، فما نستخدمه هناك
+  // ملفات التصدير: تنفتح من هنا (قائمة المشاركة ما تشتغل من إطار قوقل). التنزيل المباشر في الآيفون (الأيقونة وسفاري) يفتح الملف فوق التطبيق ويجمّده، فما نستخدمه هناك
   var BACK_KEY = "awtad_back";
   function fileClose() { $("fsheet").classList.remove("on"); $("fcard").textContent = ""; }
   function fileShow(m) {
     if (!(m.buf instanceof ArrayBuffer) || typeof m.name !== "string") return;
     var mime = String(m.mime || "application/octet-stream"), name = m.name.slice(0, 200), blob = new Blob([m.buf], { type: mime }), file = null, can = false;
     try { file = new File([blob], name, { type: mime }); can = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { can = false; }
-    var dl = !(isIOS && standalone), box = $("fcard"), first = true;
+    var dl = !isIOS, box = $("fcard"), first = true;
     box.textContent = "";
     var el = function (tag, cls, txt) { var x = document.createElement(tag); if (cls) x.className = cls; x.textContent = txt; box.appendChild(x); return x; };
     var btn = function (id, txt, fn) { var b = el("button", first ? "b" : "b g", txt); b.type = "button"; b.id = id; b.onclick = fn; first = false; return b; };
@@ -187,6 +187,8 @@
   }
   function backGet() { var n = null; try { n = JSON.parse(ls(BACK_KEY) || "null"); } catch (e) {} if (n) toApp({ awtad: "back", nav: n }); }
   document.addEventListener("visibilitychange", function () { if (document.hidden) recCancel(); });
+  // رجع للصفحة بزر الرجوع: سفاري يعرض نسخة محفوظة قديمة إطارها واقف، فنحمّلها من جديد ويرجع لنفس مكانه
+  window.addEventListener("pageshow", function (e) { if (e.persisted) { logEv("رجوع لنسخة محفوظة"); location.reload(); } });
 
   window.addEventListener("message", function (e) {
     if (!fromApp(e.origin) || !e.data || typeof e.data.awtad !== "string") return;
