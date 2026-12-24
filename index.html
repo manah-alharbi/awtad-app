@@ -28,16 +28,19 @@
   .b{display:block;width:100%;border:0;border-radius:10px;padding:12px;font-size:16px;font-weight:700;background:#0e6b58;color:#fff;margin-top:10px;font-family:inherit}
   .b.g{background:#fff;color:#0e6b58;border:1px solid #0e6b58}
   .b:disabled{opacity:.6}
+  .fn{word-break:break-word;color:#6b7b76;text-align:center}.fe{background:#fff2dc;color:#8a5200;border-radius:10px;padding:8px 10px;margin-top:8px;font-weight:700}
   .big{text-align:center;font-size:52px;margin:18px 0 4px}
   .ln{display:flex;justify-content:space-between;border-bottom:1px solid #e3e9e7;padding:6px 0;font-size:14px}
   .y{color:#0e6b58;font-weight:600}.n{color:#c0392b;font-weight:600}
 </style>
 </head>
 <body>
-<iframe id="app" title="أوتاد ريفيرا" allow="camera; microphone; geolocation; clipboard-write"></iframe>
+<iframe id="app" title="أوتاد ريفيرا" allow="camera; microphone; geolocation; clipboard-write; web-share"></iframe>
 <div id="noapp" hidden>رابط التطبيق مو مضبوط في config.js</div>
 <div id="offl" hidden><div class="big">📴</div><b>ما فيه اتصال بالنت</b><div class="mut">أول ما يرجع النت يفتح التطبيق تلقائياً، وأي إنجاز أو صور حفظتها وأنت بدون نت بتنرسل لحالها.</div></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="إشعارات الجوال"><div class="card" id="card"></div></div>
+
+<div class="sheet" id="fsheet" role="dialog" aria-modal="true" aria-label="الملف جاهز" style="z-index:30"><div class="card" id="fcard"></div></div>
 
 <script src="config.js"></script>
 <script>
@@ -156,6 +159,33 @@
       return btoa(bin);
     });
   }
+  // ملفات التصدير: تنفتح من هنا (قائمة المشاركة ما تشتغل من إطار قوقل). التنزيل المباشر من أيقونة الآيفون يجمّد التطبيق، فما نستخدمه هناك
+  var BACK_KEY = "awtad_back";
+  function fileClose() { $("fsheet").classList.remove("on"); $("fcard").textContent = ""; }
+  function fileShow(m) {
+    if (!(m.buf instanceof ArrayBuffer) || typeof m.name !== "string") return;
+    var mime = String(m.mime || "application/octet-stream"), name = m.name.slice(0, 200), blob = new Blob([m.buf], { type: mime }), file = null, can = false;
+    try { file = new File([blob], name, { type: mime }); can = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { can = false; }
+    var dl = !(isIOS && standalone), box = $("fcard"), first = true;
+    box.textContent = "";
+    var el = function (tag, cls, txt) { var x = document.createElement(tag); if (cls) x.className = cls; x.textContent = txt; box.appendChild(x); return x; };
+    var btn = function (id, txt, fn) { var b = el("button", first ? "b" : "b g", txt); b.type = "button"; b.id = id; b.onclick = fn; first = false; return b; };
+    el("h3", "", "✔ الملف جاهز").style.textAlign = "center"; el("div", "fn", name);
+    var er = el("div", "fe", ""); er.hidden = true;
+    if (can) var sh = btn("fShare", "📤 فتح أو حفظ", function () {
+      navigator.share(m.txt ? { files: [file], text: String(m.txt) } : { files: [file] }).then(function () { fileClose(); logEv("مشاركة ملف"); }).catch(function (e) {
+        if (e && e.name === "AbortError") return;
+        logEv("المشاركة فشلت: " + ((e && e.name) || e)); sh.hidden = true; sh.style.display = "none"; er.hidden = false;
+        er.textContent = "المشاركة ما اشتغلت على جهازك. " + (m.view ? "افتحه من «عرض داخل التطبيق»." : dl ? "استخدم «تحميل»." : "افتحه من المتصفح أو الكمبيوتر.");
+      });
+    });
+    if (dl) btn("fDl", "⬇️ تحميل", function () { var u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000); fileClose(); });
+    if (m.view) btn("fView", "👁 عرض داخل التطبيق", function () { fileClose(); toApp({ awtad: "fileView", rid: m.rid }); });
+    if (!can && !dl && !m.view) el("div", "mut", "هذا الملف ينفتح من الكمبيوتر بس.");
+    first = false; btn("fClose", "رجوع", fileClose);
+    $("fsheet").classList.add("on"); logEv("ملف جاهز: " + (can ? "مشاركة" : "") + (dl ? " تحميل" : ""));
+  }
+  function backGet() { var n = null; try { n = JSON.parse(ls(BACK_KEY) || "null"); } catch (e) {} if (n) toApp({ awtad: "back", nav: n }); }
   document.addEventListener("visibilitychange", function () { if (document.hidden) recCancel(); });
 
   window.addEventListener("message", function (e) {
@@ -172,6 +202,11 @@
       else if (m.awtad === "subOk") { onSubOk(m); }
       else if (m.awtad === "oqPing") { toApp({ awtad: "oqPong" }); }
       else if (m.awtad === "recPing") { toApp({ awtad: "recPong" }); }
+      else if (m.awtad === "filePing") { toApp({ awtad: "filePong" }); }
+      else if (m.awtad === "file") { fileShow(m); }
+      else if (m.awtad === "backSet") { ls(BACK_KEY, JSON.stringify(m.nav || null).slice(0, 2000)); }
+      else if (m.awtad === "backDel") { ls(BACK_KEY, null); }
+      else if (m.awtad === "backGet") { backGet(); }
       else if (m.awtad === "recStart") { recStart(m); }
       else if (m.awtad === "recStop") { recStop(); }
       else if (m.awtad === "recCancel") { recCancel(); }
