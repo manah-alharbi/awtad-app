@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>أوتاد تجربة</title><meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="أوتاد تجربة">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#1566a6">
+<style>
+  html,body{margin:0;height:100%;background:#fff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#1d2b27}
+  #app{position:fixed;inset:0;width:100%;height:100%;border:0;padding-top:env(safe-area-inset-top);box-sizing:border-box}
+  #noapp{padding:30px;text-align:center;color:#6b7b76}
+  #offl{position:fixed;inset:0;z-index:15;background:#fff;padding:60px 30px;text-align:center;line-height:1.8}
+  .sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.35);display:none;align-items:flex-end}
+  .sheet.on{display:flex}
+  .card{background:#fff;width:100%;max-width:520px;margin:0 auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:88%;overflow:auto;box-shadow:0 -4px 20px rgba(0,0,0,.2);font-size:15px;line-height:1.6}
+  .card h3{margin:0 0 6px;color:#1566a6;font-size:19px}
+  .mut{color:#6b7b76;font-size:13px}
+  .step{display:flex;gap:10px;align-items:flex-start;margin:10px 0}
+  .num{flex:none;width:26px;height:26px;border-radius:50%;background:#1566a6;color:#fff;font-weight:700;display:grid;place-items:center;font-size:13px}
+  .ico{display:inline-block;border:1px solid #d9e2df;border-radius:6px;padding:0 6px;background:#f7f9f8;font-size:13px}
+  .box{border:1px solid #d9e2df;border-radius:10px;padding:10px 12px;margin:10px 0}
+  .b{display:block;width:100%;border:0;border-radius:10px;padding:12px;font-size:16px;font-weight:700;background:#1566a6;color:#fff;margin-top:10px;font-family:inherit}
+  .b.g{background:#fff;color:#1566a6;border:1px solid #1566a6}
+  .b:disabled{opacity:.6}
+  .fn{word-break:break-word;color:#6b7b76;text-align:center}.fe{background:#fff2dc;color:#8a5200;border-radius:10px;padding:8px 10px;margin-top:8px;font-weight:700}
+  .big{text-align:center;font-size:52px;margin:18px 0 4px}
+  .ln{display:flex;justify-content:space-between;border-bottom:1px solid #e3e9e7;padding:6px 0;font-size:14px}
+  .y{color:#1566a6;font-weight:600}.n{color:#c0392b;font-weight:600}
+</style>
+</head>
+<body>
+<iframe id="app" title="أوتاد ريفيرا" allow="camera; microphone; geolocation; clipboard-write; web-share"></iframe>
+<div id="noapp" hidden>رابط التطبيق مو مضبوط في config.js</div>
+<div id="offl" hidden><div class="big">📴</div><b>ما فيه اتصال بالنت</b><div class="mut">أول ما يرجع النت يفتح التطبيق تلقائياً، وأي إنجاز أو صور حفظتها وأنت بدون نت بتنرسل لحالها.</div></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="إشعارات الجوال"><div class="card" id="card"></div></div>
+
+<div class="sheet" id="fsheet" role="dialog" aria-modal="true" aria-label="الملف جاهز" style="z-index:30"><div class="card" id="fcard"></div></div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  var CFG = self.AWTAD_CFG || {};
+  var $ = function (id) { return document.getElementById(id); };
+  var TOK_KEY = "awtn_tok", LOG_KEY = "awtn_log", SNOOZE_KEY = "awtn_snooze", SYNC_KEY = "awtn_sync";
+  var SNOOZE_MS = 3 * 864e5;
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  var DIAG = new URLSearchParams(location.search).get("diag") === "1";
+  var appWin = null, appOrigin = "", reg = null, busy = false;
+
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+  function logEv(t) {
+    try {
+      var L = JSON.parse(ls(LOG_KEY) || "[]"), d = new Date();
+      L.push(("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + ":" + ("0" + d.getSeconds()).slice(-2) + " " + t);
+      ls(LOG_KEY, JSON.stringify(L.slice(-15)));
+    } catch (e) {}
+  }
+  function devLabel() {
+    var u = navigator.userAgent;
+    return /iPad/.test(u) || (isIOS && !/iPhone/.test(u)) ? "آيباد" : /iPhone/.test(u) ? "آيفون" : /Android/.test(u) ? "أندرويد" : /Windows/.test(u) ? "كمبيوتر ويندوز" : /Mac/.test(u) ? "ماك" : "جهاز";
+  }
+  logEv("فتح الصفحة");
+
+  // فتح التطبيق داخل الإطار، مع تمرير ?task= لو جا من إشعار
+  function appSrc(fromUrl) {
+    if (!CFG.appUrl) return "";
+    var u = new URL(CFG.appUrl), q = new URL(fromUrl || location.href).searchParams;
+    q.forEach(function (v, k) { if (k !== "diag") u.searchParams.set(k, v); });
+    u.searchParams.set("shell", "1");
+    return u.href;
+  }
+
+  // رسائل التطبيق: الجلسة (الآيفون يمسح تخزين صفحة قوقل داخل الإطار) والإشعارات
+  function fromApp(o) { return /^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(o) || o === "https://script.google.com"; }
+  function toApp(m) { if (appWin && appOrigin) try { appWin.postMessage(m, appOrigin); } catch (e) {} }
+  // عمليات «بدون نت» (إنجاز + مرفقات): تنحفظ هنا لأن الآيفون يمسح تخزين صفحة قوقل داخل الإطار
+  var oqDb = null;
+  function oqOpen(cb) {
+    if (oqDb) return cb(oqDb);
+    try {
+      var r = indexedDB.open("awtnQ", 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore("ops", { keyPath: "id" }); };
+      r.onsuccess = function () { oqDb = r.result; cb(oqDb); };
+      r.onerror = function () { cb(null); };
+    } catch (e) { cb(null); }
+  }
+  function oqDo(m) {
+    var reply = function (v) { toApp({ awtad: "oqRes", rid: m.rid, v: v }); };
+    oqOpen(function (db) {
+      if (!db) return reply(null);
+      try {
+        if (m.awtad === "oqAll") {
+          var q = db.transaction("ops").objectStore("ops").getAll();
+          q.onsuccess = function () { reply((q.result || []).sort(function (a, b) { return a.id - b.id; })); };
+          q.onerror = function () { reply([]); };
+        } else {
+          var tx = db.transaction("ops", "readwrite"), st = tx.objectStore("ops");
+          if (m.awtad === "oqPut") { if (!m.op || typeof m.op.id !== "number") return reply(null); st.put(m.op); } else st.delete(m.id);
+          tx.oncomplete = function () { reply(true); };
+          tx.onerror = function () { reply(null); };
+        }
+      } catch (e) { reply(null); }
+    });
+  }
+
+  // تسجيل الصوت هنا: الإطار اللي داخله التطبيق (من قوقل) ما يسمح بالمايك
+  // الصوت يتحول WAV 16kHz أحادي ويروح للتطبيق، وما ينحفظ في أي مكان
+  var rec = { s: null, mr: null, chunks: [], rid: 0, t: 0, timer: null, cancel: false };
+  function recClean() { clearTimeout(rec.timer); if (rec.s) try { rec.s.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} rec.s = null; rec.mr = null; }
+  function recStart(m) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return toApp({ awtad: "recSt", rid: m.rid, ok: false, err: "unsupported" });
+    if (rec.mr && rec.mr.state !== "inactive") { rec.cancel = true; try { rec.mr.stop(); } catch (e) {} }
+    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }).then(function (st) {
+      recClean(); rec.s = st; rec.chunks = []; rec.rid = m.rid; rec.cancel = false;
+      var mr = new MediaRecorder(st); rec.mr = mr;
+      mr.ondataavailable = function (e) { if (e.data && e.data.size) rec.chunks.push(e.data); };
+      mr.onstop = recDone;
+      mr.start(); rec.t = Date.now();
+      rec.timer = setTimeout(recStop, 60000);
+      toApp({ awtad: "recSt", rid: m.rid, ok: true });
+      logEv("بدأ تسجيل صوت");
+    }).catch(function (e) { toApp({ awtad: "recSt", rid: m.rid, ok: false, err: (e && e.name) || "err" }); logEv("المايك رفض: " + ((e && e.name) || e)); });
+  }
+  function recStop() { if (rec.mr && rec.mr.state !== "inactive") { rec.cancel = false; try { rec.mr.stop(); } catch (e) {} } }
+  function recCancel() { if (rec.mr && rec.mr.state !== "inactive") { rec.cancel = true; try { rec.mr.stop(); } catch (e) {} } else recClean(); }
+  function recDone() {
+    var rid = rec.rid, sec = Math.round((Date.now() - rec.t) / 1000), cancel = rec.cancel, mr = rec.mr;
+    var type = (mr && mr.mimeType) || (rec.chunks[0] && rec.chunks[0].type) || "";
+    var blob = new Blob(rec.chunks, type ? { type: type } : undefined); rec.chunks = []; recClean();
+    if (cancel) return;
+    (blob.arrayBuffer ? blob.arrayBuffer() : new Response(blob).arrayBuffer()).then(toWav).then(function (b64) {
+      toApp({ awtad: "recRes", rid: rid, ok: true, b64: b64, mime: "audio/wav", sec: sec });
+    }).catch(function (e) { toApp({ awtad: "recRes", rid: rid, ok: false, err: "decode" }); logEv("تحويل الصوت فشل: " + e); });
+  }
+  function toWav(ab) {
+    var AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+    return new Promise(function (res, rej) { ac.decodeAudioData(ab, res, rej); }).then(function (buf) {
+      try { ac.close(); } catch (e) {}
+      var sr = 16000, ratio = buf.sampleRate / sr, n = Math.floor(buf.length / ratio), ch = buf.numberOfChannels, d = [];
+      for (var c = 0; c < ch; c++) d.push(buf.getChannelData(c));
+      var out = new DataView(new ArrayBuffer(44 + n * 2)), str = function (o, t) { for (var i = 0; i < t.length; i++) out.setUint8(o + i, t.charCodeAt(i)); };
+      str(0, "RIFF"); out.setUint32(4, 36 + n * 2, true); str(8, "WAVE"); str(12, "fmt "); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+      out.setUint32(24, sr, true); out.setUint32(28, sr * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); str(36, "data"); out.setUint32(40, n * 2, true);
+      for (var i = 0; i < n; i++) {
+        var a = Math.floor(i * ratio), b = Math.min(buf.length, Math.floor((i + 1) * ratio)), sum = 0, k = 0;
+        for (var j = a; j < Math.max(b, a + 1); j++) for (c = 0; c < ch; c++) { sum += d[c][j] || 0; k++; }
+        var v = Math.max(-1, Math.min(1, k ? sum / k : 0));
+        out.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+      }
+      var u = new Uint8Array(out.buffer), bin = "";
+      for (var q = 0; q < u.length; q += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(q, q + 0x8000));
+      return btoa(bin);
+    });
+  }
+  // ملفات التصدير: تنفتح من هنا (قائمة المشاركة ما تشتغل من إطار قوقل). التنزيل المباشر في الآيفون (الأيقونة وسفاري) يفتح الملف فوق التطبيق ويجمّده، فما نستخدمه هناك
+  var BACK_KEY = "awtn_back";
+  function fileClose() { $("fsheet").classList.remove("on"); $("fcard").textContent = ""; }
+  function fileShow(m) {
+    if (!(m.buf instanceof ArrayBuffer) || typeof m.name !== "string") return;
+    var mime = String(m.mime || "application/octet-stream"), name = m.name.slice(0, 200), blob = new Blob([m.buf], { type: mime }), file = null, can = false;
+    try { file = new File([blob], name, { type: mime }); can = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] })); } catch (e) { can = false; }
+    var dl = !isIOS, box = $("fcard"), first = true;
+    box.textContent = "";
+    var el = function (tag, cls, txt) { var x = document.createElement(tag); if (cls) x.className = cls; x.textContent = txt; box.appendChild(x); return x; };
+    var btn = function (id, txt, fn) { var b = el("button", first ? "b" : "b g", txt); b.type = "button"; b.id = id; b.onclick = fn; first = false; return b; };
+    el("h3", "", "✔ الملف جاهز").style.textAlign = "center"; el("div", "fn", name);
+    var er = el("div", "fe", ""); er.hidden = true;
+    if (can) var sh = btn("fShare", "📤 فتح أو حفظ", function () {
+      navigator.share(m.txt ? { files: [file], text: String(m.txt) } : { files: [file] }).then(function () { fileClose(); logEv("مشاركة ملف"); }).catch(function (e) {
+        if (e && e.name === "AbortError") return;
+        logEv("المشاركة فشلت: " + ((e && e.name) || e)); sh.hidden = true; sh.style.display = "none"; er.hidden = false;
+        er.textContent = "المشاركة ما اشتغلت على جهازك. " + (m.view ? "افتحه من «عرض داخل التطبيق»." : dl ? "استخدم «تحميل»." : "افتحه من المتصفح أو الكمبيوتر.");
+      });
+    });
+    if (dl) btn("fDl", "⬇️ تحميل", function () { var u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000); fileClose(); });
+    if (m.view) btn("fView", "👁 عرض داخل التطبيق", function () { fileClose(); toApp({ awtad: "fileView", rid: m.rid }); });
+    if (!can && !dl && !m.view) el("div", "mut", "هذا الملف ينفتح من الكمبيوتر بس.");
+    first = false; btn("fClose", "رجوع", fileClose);
+    $("fsheet").classList.add("on"); logEv("ملف جاهز: " + (can ? "مشاركة" : "") + (dl ? " تحميل" : ""));
+  }
+  function backGet() { var n = null; try { n = JSON.parse(ls(BACK_KEY) || "null"); } catch (e) {} if (n) toApp({ awtad: "back", nav: n }); }
+  document.addEventListener("visibilitychange", function () { if (document.hidden) recCancel(); });
+  // رجع للصفحة بزر الرجوع: سفاري يعرض نسخة محفوظة قديمة إطارها واقف، فنحمّلها من جديد ويرجع لنفس مكانه
+  window.addEventListener("pageshow", function (e) { if (e.persisted) { logEv("رجوع لنسخة محفوظة"); location.reload(); } });
+
+  window.addEventListener("message", function (e) {
+    if (!fromApp(e.origin) || !e.data || typeof e.data.awtad !== "string") return;
+    var m = e.data;
+    appWin = e.source; appOrigin = e.origin;
+    try {
+      if (m.awtad === "hello") { var had = ls(TOK_KEY) || ""; toApp({ awtad: "tok", t: had }); logEv("التطبيق طلب الجلسة: " + (had ? "انعطى" : "ما فيه")); }
+      else if (m.awtad === "tokSet" && typeof m.t === "string" && m.t.length < 500) { if (ls(TOK_KEY) !== m.t) { ls(TOK_KEY, m.t); logEv("انحفظت الجلسة"); } }
+      else if (m.awtad === "tokDel") { var was = !!ls(TOK_KEY); ls(TOK_KEY, null); ls(SYNC_KEY, null); logEv("انمسحت الجلسة" + (was ? "" : " (كانت فاضية)")); }
+      else if (m.awtad === "reload") { logEv("تحديث التطبيق"); location.reload(); }
+      else if (m.awtad === "ready") { logEv("التطبيق جاهز"); onReady(false); }
+      else if (m.awtad === "onboard") { onReady(true); }
+      else if (m.awtad === "subOk") { onSubOk(m); }
+      else if (m.awtad === "oqPing") { toApp({ awtad: "oqPong" }); }
+      else if (m.awtad === "recPing") { toApp({ awtad: "recPong" }); }
+      else if (m.awtad === "filePing") { toApp({ awtad: "filePong" }); }
+      else if (m.awtad === "file") { fileShow(m); }
+      else if (m.awtad === "backSet") { ls(BACK_KEY, JSON.stringify(m.nav || null).slice(0, 2000)); }
+      else if (m.awtad === "backDel") { ls(BACK_KEY, null); }
+      else if (m.awtad === "backGet") { backGet(); }
+      else if (m.awtad === "recStart") { recStart(m); }
+      else if (m.awtad === "recStop") { recStop(); }
+      else if (m.awtad === "recCancel") { recCancel(); }
+      else if (m.awtad === "oqAll" || m.awtad === "oqPut" || m.awtad === "oqDel") { oqDo(m); }
+    } catch (err) { console.warn("msg", err); }
+  });
+
+  var src = appSrc();
+  if (src && !navigator.onLine) {
+    $("offl").hidden = false; logEv("فتح بدون نت");
+    window.addEventListener("online", function () { $("offl").hidden = true; $("app").src = src; }, { once: true });
+  } else if (src) $("app").src = src; else { $("app").hidden = true; $("noapp").hidden = false; }
+
+  // خدمة الخلفية
+  async function swReg() {
+    throw "off";
+    if (!("serviceWorker" in navigator)) throw "المتصفح ما يدعم الإشعارات";
+    reg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+    await navigator.serviceWorker.ready;
+    return reg;
+  }
+  
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", function (e) {
+    if (e.data && e.data.awtad === "open" && e.data.url) { var s = appSrc(e.data.url); if (s) $("app").src = s; }
+  });
+
+  function b64u(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+  async function getSub(create) {
+    var r = await swReg(), sub = await r.pushManager.getSubscription();
+    if (sub || !create) return sub;
+    var k = await (await fetch(CFG.appUrl + "?wp=key")).json();
+    if (!k.ok) throw k.err || "ما قدرت أجيب مفتاح السيرفر";
+    return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(k.key) });
+  }
+  function syncSub(sub, force) {
+    var t = ls(TOK_KEY) || "", key = t.slice(-10) + "|" + sub.endpoint.slice(-24) + "|" + new Date().toDateString();
+    if (!force && ls(SYNC_KEY) === key) return;
+    ls(SYNC_KEY, key);
+    toApp({ awtad: "sub", sub: sub.toJSON(), dev: devLabel() });
+    logEv("إرسال بيانات الجهاز للسيرفر");
+  }
+
+  // بعد ما يدخل المستخدم: إذا الإشعارات مفعّلة نتأكد إن الجهاز مسجّل باسمه، وإلا نعرض شاشة التفعيل
+  async function onReady(manual) { return;
+    if (DIAG) { showDiag(); return; }
+    var supported = "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+    if (supported && Notification.permission === "granted") {
+      try { var sub = await getSub(true); if (sub) { syncSub(sub, manual); if (!manual) return; } } catch (e) { logEv("تعذّر الاشتراك: " + (e && e.message || e)); }
+    }
+    if (!manual && Date.now() - (+ls(SNOOZE_KEY) || 0) < SNOOZE_MS) return;
+    if (isIOS && !standalone) return showAddHome();
+    if (!supported) return showUnsupported();
+    if (Notification.permission === "denied") return showDenied();
+    showEnable();
+  }
+
+  // ---------- الشاشات ----------
+  function open(html) { $("card").innerHTML = html; $("sheet").classList.add("on"); }
+  function close() { $("sheet").classList.remove("on"); }
+  function later() { ls(SNOOZE_KEY, String(Date.now())); logEv("لاحقاً"); close(); }
+  function bind(id, fn) { var el = $(id); if (el) el.onclick = fn; }
+
+  function showAddHome() {
+    open('<h3>🔔 خلّ المهام توصلك على جوالك</h3>' +
+      '<div class="mut">في الآيفون لازم تضيف التطبيق للشاشة الرئيسية أول، وبعدها تقدر تفعّل الإشعارات.</div>' +
+      '<div class="step"><div class="num">1</div><div>افتح هذا الرابط من <b>سفاري</b></div></div>' +
+      '<div class="step"><div class="num">2</div><div>اضغط زر المشاركة <span class="ico">⬆︎</span> تحت الشاشة</div></div>' +
+      '<div class="step"><div class="num">3</div><div>اختر <span class="ico">إضافة إلى الشاشة الرئيسية ➕</span></div></div>' +
+      '<div class="step"><div class="num">4</div><div>افتح التطبيق من أيقونة <b>أوتاد</b> اللي طلعت في الشاشة، وسجّل دخولك</div></div>' +
+      '<button class="b g" id="bLater">لاحقاً</button>');
+    bind("bLater", later);
+  }
+  function showUnsupported() {
+    open('<h3>🔔 الإشعارات ما تشتغل على هذا الجهاز</h3>' +
+      '<div class="mut">' + (isIOS ? "تحتاج آيفون بنظام iOS 16.4 أو أحدث. حدّث الجوال من الإعدادات ← عام ← تحديث البرامج." : "المتصفح ما يدعم الإشعارات. جرّب كروم أو سفاري الجديد.") + '</div>' +
+      '<div class="mut" style="margin-top:8px">لين ذاك الوقت بتوصلك المهام على الإيميل.</div>' +
+      '<button class="b g" id="bLater">تمام</button>');
+    bind("bLater", later);
+  }
+  function showDenied() {
+    open('<h3>🔕 الإشعارات مقفلة لهذا التطبيق</h3>' +
+      '<div class="mut">انرفض الإذن من قبل. عشان تفعّلها:</div>' +
+      (isIOS ? '<div class="step"><div class="num">1</div><div>افتح <b>الإعدادات</b> في الجوال</div></div><div class="step"><div class="num">2</div><div><b>الإشعارات</b> ← <b>أوتاد</b></div></div><div class="step"><div class="num">3</div><div>شغّل <b>السماح بالإشعارات</b> وارجع هنا</div></div>'
+             : '<div class="step"><div class="num">1</div><div>اضغط القفل 🔒 جنب الرابط فوق</div></div><div class="step"><div class="num">2</div><div>الإشعارات ← <b>سماح</b> وارجع هنا</div></div>') +
+      '<button class="b" id="bRetry">فعّلتها</button><button class="b g" id="bLater">لاحقاً</button>');
+    bind("bRetry", function () { close(); onReady(true); });
+    bind("bLater", later);
+  }
+  function showEnable(err) {
+    open('<h3>🔔 خطوة أخيرة</h3>' +
+      '<div class="mut">اضغط الزر، وبعدها اختر <b>«سماح»</b> في الرسالة اللي بتطلع لك.</div>' +
+      '<div class="box"><b>وش بيوصلك؟</b><br>• المهام الجديدة<br>• التذكير قبل موعد التسليم<br>• نتائج طلباتك</div>' +
+      (err ? '<div class="n" style="font-size:14px">⚠ ' + err + '</div>' : '') +
+      '<button class="b" id="bOn">تفعيل الإشعارات</button><button class="b g" id="bLater">لاحقاً</button>' +
+      '<div class="mut" style="margin-top:12px">إذا ما فعّلتها، بتوصلك المهام على الإيميل بس، ويمكن تتأخر عليك.</div>');
+    bind("bOn", enable);
+    bind("bLater", later);
+  }
+  function showWorking() { open('<div class="big">⏳</div><h3 style="text-align:center">جاري تفعيل الإشعارات…</h3>'); }
+  function showDone(sent) {
+    open('<div class="big">✅</div><h3 style="text-align:center">تم تفعيل الإشعارات</h3>' +
+      '<div class="mut" style="text-align:center">' + (sent ? "أرسلنا لك إشعار تجربة الحين. إذا ما وصلك، اضغط «إعادة المحاولة»." : "من الحين بتوصلك المهام على جوالك.") + '</div>' +
+      '<button class="b" id="bOk">تمام</button>' + (sent ? '<button class="b g" id="bAgain">إعادة المحاولة</button>' : ''));
+    bind("bOk", close);
+    bind("bAgain", function () { enable(true); });
+  }
+
+  // زر التفعيل: لازم يكون هنا في الصفحة نفسها، الآيفون يرفض طلب الإذن من داخل الإطار
+  async function enable(again) {
+    if (busy) return; busy = true;
+    try {
+      var p = await Notification.requestPermission();
+      if (p !== "granted") { busy = false; return p === "denied" ? showDenied() : showEnable("ما انعطى الإذن، جرّب مرة ثانية"); }
+      showWorking();
+      var sub = await getSub(true);
+      if (again === true) { try { await sub.unsubscribe(); } catch (e) {} sub = await getSub(true); }
+      syncSub(sub, true);
+      setTimeout(function () { if (busy) { busy = false; showEnable("السيرفر ما رد، تأكد من النت وجرّب مرة ثانية"); } }, 25000);
+    } catch (e) { busy = false; showEnable(String(e && e.message || e)); }
+  }
+  function onSubOk(m) {
+    if (!busy) { logEv(m.ok ? "الجهاز مسجّل" : "تعذّر تسجيل الجهاز"); if (!m.ok) ls(SYNC_KEY, null); return; }
+    busy = false;
+    if (m.ok) { ls(SNOOZE_KEY, null); logEv("تم التفعيل"); showDone(!!m.sent); }
+    else { ls(SYNC_KEY, null); showEnable(m.err || "ما قدرت أسجّل الجهاز"); }
+  }
+
+  // تشخيص (افتح الرابط مع ?diag=1)
+  function showDiag() {
+    var rows = [
+      ["الجهاز", devLabel()], ["مفتوح من الشاشة الرئيسية", standalone],
+      ["يدعم الإشعارات", "Notification" in window && "PushManager" in window],
+      ["الإذن", "Notification" in window ? Notification.permission : "—"],
+      ["الجلسة محفوظة هنا", !!ls(TOK_KEY)]
+    ];
+    open('<h3>🔧 تشخيص</h3>' + rows.map(function (r) {
+      var v = r[1] === true ? '<span class="y">✓</span>' : r[1] === false ? '<span class="n">✖</span>' : r[1];
+      return '<div class="ln"><span>' + r[0] + "</span><span>" + v + "</span></div>";
+    }).join("") + '<div class="mut" style="margin-top:8px"><b>السجل:</b><br>' + (JSON.parse(ls(LOG_KEY) || "[]").slice().reverse().join("<br>") || "—") + "</div>" +
+      '<button class="b" id="bOn">تفعيل / إعادة تسجيل الجهاز</button><button class="b g" id="bX">إغلاق</button>');
+    bind("bOn", function () { enable(true); });
+    bind("bX", close);
+  }
+})();
+</script>
+</body>
+</html>
