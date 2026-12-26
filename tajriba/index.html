@@ -45,6 +45,11 @@
 <script src="config.js"></script>
 <script>
 (function () {
+  var V = window.visualViewport, F = document.getElementById("app");
+  function kb() { var k = V.scale < 1.05 && window.innerHeight - V.height > 120; F.style.height = k ? V.height + "px" : ""; F.style.top = k ? V.offsetTop + "px" : ""; F.style.bottom = k ? "auto" : ""; }
+  if (V && F) { V.addEventListener("resize", kb); V.addEventListener("scroll", kb); }
+})();
+(function () {
   var CFG = self.AWTAD_CFG || {};
   var $ = function (id) { return document.getElementById(id); };
   var TOK_KEY = "awtn_tok", LOG_KEY = "awtn_log", SNOOZE_KEY = "awtn_snooze", SYNC_KEY = "awtn_sync";
