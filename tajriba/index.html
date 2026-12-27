@@ -14,6 +14,9 @@
 <style>
   html,body{margin:0;height:100%;background:#fff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#1d2b27}
   #app{position:fixed;inset:0;width:100%;height:100%;border:0;padding-top:env(safe-area-inset-top);box-sizing:border-box;background:#fff content-box}
+  #snap,#snapX{position:fixed;inset:0;width:100%;height:100%;border:0;padding-top:env(safe-area-inset-top);box-sizing:border-box;background:#fff content-box;z-index:5}
+  #snapN{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));background:#1b2a38e6;color:#fff;border-radius:999px;padding:8px 16px;font-size:13.5px;font-weight:600;white-space:nowrap;pointer-events:none}
+  #snapN[hidden]{display:none}
   #noapp{padding:30px;text-align:center;color:#6b7b76}
   #offl{position:fixed;inset:0;z-index:15;background:#fff;padding:60px 30px;text-align:center;line-height:1.8}
   .sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.35);display:none;align-items:flex-end}
@@ -37,6 +40,7 @@
 <body>
 <iframe id="app" title="أوتاد ريفيرا" allow="camera; microphone; geolocation; clipboard-write; web-share"></iframe>
 <div id="noapp" hidden>رابط التطبيق مو مضبوط في config.js</div>
+<div id="snapN" role="status" hidden>الأزرار تشتغل أول ما يجهز التطبيق</div>
 <div id="offl" hidden><div class="big">📴</div><b>ما فيه اتصال بالنت</b><div class="mut">أول ما يرجع النت يفتح التطبيق تلقائياً، وأي إنجاز أو صور حفظتها وأنت بدون نت بتنرسل لحالها.</div></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="إشعارات الجوال"><div class="card" id="card"></div></div>
 
@@ -121,6 +125,54 @@
         }
       } catch (e) { reply(null); }
     });
+  }
+
+  // البيانات المحفوظة: مربوطة بالجلسة، وتنمسح مع الخروج أو إيقاف الحساب
+  var svDb = null, svUp = false, svQ = null;
+  function tag() { return String(ls(TOK_KEY) || "").slice(-16); }
+  function svOpen(cb) {
+    if (svDb) return cb(svDb);
+    if (svQ) { svQ.push(cb); return; }
+    svQ = [cb]; var end = function (d) { svDb = d; var q = svQ; svQ = null; q.forEach(function (f) { f(d); }); };
+    try {
+      var r = indexedDB.open("awtnS", 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore("kv", { keyPath: "k" }); };
+      r.onsuccess = function () { end(r.result); };
+      r.onerror = r.onblocked = function () { end(null); };
+    } catch (e) { end(null); }
+  }
+  function svAll(cb) {
+    svOpen(function (db) {
+      if (!db) return cb([]);
+      try { var q = db.transaction("kv").objectStore("kv").getAll(), g = tag(); q.onsuccess = function () { cb(g ? (q.result || []).filter(function (r) { return r.t === g; }) : []); }; q.onerror = function () { cb([]); }; } catch (e) { cb([]); }
+    });
+  }
+  function svDo(fn) { svOpen(function (db) { if (db) try { fn(db.transaction("kv", "readwrite").objectStore("kv")); } catch (e) { console.warn("sv", e); } }); }
+  function svClr() { svDo(function (s) { s.clear(); }); svHide(); }
+  function svMsg(m) {
+    if (m.awtad === "svAll") return svAll(function (L) { toApp({ awtad: "svRes", rid: m.rid, v: m.t === tag() ? L.filter(function (r) { return r.k !== "snap"; }).map(function (r) { return { k: r.k, v: r.v }; }) : [] }); });
+    if (m.awtad === "svClr") return svDo(function (s) { s.clear(); });
+    if (typeof m.k !== "string" || m.k.length > 120 || !m.t || m.t !== tag()) return;
+    if (m.awtad === "svDel") return svDo(function (s) { s.delete(m.k); });
+    if (typeof m.v === "string" && m.v.length < 4e6) svDo(function (s) { if (m.t === tag()) s.put({ k: m.k, v: m.v, t: m.t, at: Date.now() }); });
+  }
+  function svTime(t) { var d = new Date(t), n = new Date(), z = d.getHours() % 12 || 12, s = z + ":" + ("0" + d.getMinutes()).slice(-2); return d.toDateString() === n.toDateString() ? s : d.getDate() + "/" + (d.getMonth() + 1) + " " + s; }
+  // آخر شكل للرئيسية: صورة للقراءة بس، بدون أي كود يشتغل فيها
+  function svShow() {
+    if (!tag() || !navigator.onLine) return;
+    svAll(function (L) {
+      var r = L.filter(function (x) { return x.k === "snap"; })[0]; if (!r || svUp || Date.now() - r.at > 14 * 864e5) return;
+      var o; try { o = JSON.parse(r.v); } catch (e) { return; } if (!o || typeof o.h !== "string") return;
+      var f = document.createElement("iframe"); f.id = "snap"; f.title = "آخر بيانات محفوظة"; f.setAttribute("sandbox", "allow-same-origin");
+      f.onload = function () { try { var e = f.contentDocument.querySelector("[data-svup]"); if (e) e.textContent = "آخر تحديث " + svTime(o.at) + "، جاري التحديث…"; } catch (x) {} };
+      f.srcdoc = o.h; document.body.appendChild(f); $("snapN").hidden = false; logEv("انعرضت آخر بيانات محفوظة");
+      setTimeout(svHide, 40000);
+    });
+  }
+  function svHide() {
+    svUp = true; var f = $("snap"); $("snapN").hidden = true; if (!f) return;
+    try { var y = f.contentWindow.scrollY || f.contentDocument.body.scrollTop || 0; if (y > 0) toApp({ awtad: "svY", y: y }); } catch (e) {}
+    f.id = "snapX"; setTimeout(function () { f.remove(); }, 90);
   }
 
   // تسجيل الصوت هنا: الإطار اللي داخله التطبيق (من قوقل) ما يسمح بالمايك
@@ -209,9 +261,11 @@
     appWin = e.source; appOrigin = e.origin;
     try {
       if (m.awtad === "hello") { var had = ls(TOK_KEY) || ""; toApp({ awtad: "tok", t: had }); logEv("التطبيق طلب الجلسة: " + (had ? "انعطى" : "ما فيه")); }
-      else if (m.awtad === "tokSet" && typeof m.t === "string" && m.t.length < 500) { if (ls(TOK_KEY) !== m.t) { ls(TOK_KEY, m.t); logEv("انحفظت الجلسة"); } }
-      else if (m.awtad === "tokDel") { var was = !!ls(TOK_KEY); ls(TOK_KEY, null); ls(SYNC_KEY, null); ls(TINT_KEY, null); tint(); logEv("انمسحت الجلسة" + (was ? "" : " (كانت فاضية)")); }
+      else if (m.awtad === "tokSet" && typeof m.t === "string" && m.t.length < 500) { if (ls(TOK_KEY) !== m.t) { svClr(); ls(TOK_KEY, m.t); logEv("انحفظت الجلسة"); } }
+      else if (m.awtad === "tokDel") { var was = !!ls(TOK_KEY); ls(TOK_KEY, null); ls(SYNC_KEY, null); svClr(); ls(TINT_KEY, null); tint(); logEv("انمسحت الجلسة" + (was ? "" : " (كانت فاضية)")); }
       else if (m.awtad === "tint" && typeof m.c === "string") { tint(m.c); ls(TINT_KEY, m.s ? m.c.slice(0, 7) : null); }
+      else if (m.awtad === "shown") { svHide(); }
+      else if (/^sv(All|Put|Del|Clr)$/.test(m.awtad)) { svMsg(m); }
       else if (m.awtad === "reload") { logEv("تحديث التطبيق"); location.reload(); }
       else if (m.awtad === "ready") { logEv("التطبيق جاهز"); onReady(false); }
       else if (m.awtad === "onboard") { onReady(true); }
@@ -231,6 +285,7 @@
   });
 
   var src = appSrc();
+  if (src) svShow();
   if (src && !navigator.onLine) {
     $("offl").hidden = false; logEv("فتح بدون نت");
     window.addEventListener("online", function () { $("offl").hidden = true; $("app").src = src; }, { once: true });
