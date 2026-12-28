@@ -265,6 +265,7 @@
       else if (m.awtad === "tokSet" && typeof m.t === "string" && m.t.length < 500) { if (ls(TOK_KEY) !== m.t) { svClr(); ls(TOK_KEY, m.t); logEv("انحفظت الجلسة"); } var base = ls("awtad_tok"); if (!base || base === deadT) { ls("awtad_tok", m.t); deadT = ""; logEv("الدخول صار للنسختين"); } }
       else if (m.awtad === "tokDel") { var was = !!ls(TOK_KEY), mine = ls(TOK_KEY); if (m.x && given && ls("awtad_tok") === given) deadT = given; ls(TOK_KEY, null); if (mine && ls("awtad_tok") === mine) ls("awtad_tok", null); ls(SYNC_KEY, null); svClr(); ls(TINT_KEY, null); tint(); logEv("انمسحت الجلسة" + (was ? "" : " (كانت فاضية)")); }
       else if (m.awtad === "tint" && typeof m.c === "string") { tint(m.c); ls(TINT_KEY, m.s ? m.c.slice(0, 7) : null); }
+      else if (m.awtad === "oneQ") { var tk = ls(TOK_KEY); if (tk && ls("awtad_tok") === tk) toApp({ awtad: "one", g: tk.slice(-16) }); }
       else if (m.awtad === "shown") { svHide(); }
       else if (/^sv(All|Put|Del|Clr)$/.test(m.awtad)) { svMsg(m); }
       else if (m.awtad === "reload") { logEv("تحديث التطبيق"); location.reload(); }
