@@ -129,6 +129,7 @@
 
   // البيانات المحفوظة: مربوطة بالجلسة، وتنمسح مع الخروج أو إيقاف الحساب
   var svDb = null, svUp = false, svQ = null;
+  var given = "", deadT = "";
   function tag() { return String(ls(TOK_KEY) || "").slice(-16); }
   function svOpen(cb) {
     if (svDb) return cb(svDb);
@@ -260,9 +261,9 @@
     var m = e.data;
     appWin = e.source; appOrigin = e.origin;
     try {
-      if (m.awtad === "hello") { var had = ls(TOK_KEY) || ls("awtad_tok") || ""; toApp({ awtad: "tok", t: had }); logEv("التطبيق طلب الجلسة: " + (had ? "انعطى" : "ما فيه")); }
-      else if (m.awtad === "tokSet" && typeof m.t === "string" && m.t.length < 500) { if (ls(TOK_KEY) !== m.t) { svClr(); ls(TOK_KEY, m.t); logEv("انحفظت الجلسة"); } }
-      else if (m.awtad === "tokDel") { var was = !!ls(TOK_KEY), mine = ls(TOK_KEY); ls(TOK_KEY, null); if (mine && ls("awtad_tok") === mine) ls("awtad_tok", null); ls(SYNC_KEY, null); svClr(); ls(TINT_KEY, null); tint(); logEv("انمسحت الجلسة" + (was ? "" : " (كانت فاضية)")); }
+      if (m.awtad === "hello") { var had = ls(TOK_KEY) || ls("awtad_tok") || ""; given = had; toApp({ awtad: "tok", t: had }); logEv("التطبيق طلب الجلسة: " + (had ? "انعطى" : "ما فيه")); }
+      else if (m.awtad === "tokSet" && typeof m.t === "string" && m.t.length < 500) { if (ls(TOK_KEY) !== m.t) { svClr(); ls(TOK_KEY, m.t); logEv("انحفظت الجلسة"); } var base = ls("awtad_tok"); if (!base || base === deadT) { ls("awtad_tok", m.t); deadT = ""; logEv("الدخول صار للنسختين"); } }
+      else if (m.awtad === "tokDel") { var was = !!ls(TOK_KEY), mine = ls(TOK_KEY); if (m.x && given && ls("awtad_tok") === given) deadT = given; ls(TOK_KEY, null); if (mine && ls("awtad_tok") === mine) ls("awtad_tok", null); ls(SYNC_KEY, null); svClr(); ls(TINT_KEY, null); tint(); logEv("انمسحت الجلسة" + (was ? "" : " (كانت فاضية)")); }
       else if (m.awtad === "tint" && typeof m.c === "string") { tint(m.c); ls(TINT_KEY, m.s ? m.c.slice(0, 7) : null); }
       else if (m.awtad === "shown") { svHide(); }
       else if (/^sv(All|Put|Del|Clr)$/.test(m.awtad)) { svMsg(m); }
