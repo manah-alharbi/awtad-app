@@ -49,9 +49,22 @@
 <script src="config.js"></script>
 <script>
 (function () {
-  var V = window.visualViewport, F = document.getElementById("app");
-  function kb() { var k = V.scale < 1.05 && window.innerHeight - V.height > 120; F.style.height = k ? V.height + "px" : ""; F.style.top = k ? V.offsetTop + "px" : ""; F.style.bottom = k ? "auto" : ""; }
-  if (V && F) { V.addEventListener("resize", kb); V.addEventListener("scroll", kb); }
+  var V = window.visualViewport, F = document.getElementById("app"), sent = false, typing = false, T = [];
+  // الشاشة تصغر بس والكيبورد مفتوح على خانة. الآيفون ممكن يعطي مقاس قديم بعد الرجوع، فما نعتمد على المقاس لحاله
+  function full() { F.style.height = F.style.top = F.style.bottom = ""; }
+  function kb() {
+    var k = (typing || !sent) && !document.hidden && V && V.scale < 1.05 && window.innerHeight - V.height > 120;
+    if (!k) return full();
+    F.style.height = V.height + "px"; F.style.top = V.offsetTop + "px"; F.style.bottom = "auto";
+  }
+  function again() { T.forEach(clearTimeout); kb(); T = [setTimeout(kb, 350), setTimeout(kb, 1200)]; }
+  function back() { full(); if (sent) typing = false; try { window.scrollTo(0, 0); } catch (e) {} again(); }
+  if (V && F) {
+    V.addEventListener("resize", again); V.addEventListener("scroll", kb);
+    document.addEventListener("visibilitychange", function () { if (document.hidden) { full(); if (sent) typing = false; } else back(); });
+    window.addEventListener("pageshow", back);
+    window.__kbd = function (on) { sent = true; typing = on; again(); };
+  }
 })();
 (function () {
   var CFG = self.AWTAD_CFG || {};
@@ -267,6 +280,7 @@
       else if (m.awtad === "tint" && typeof m.c === "string") { tint(m.c); ls(TINT_KEY, m.s ? m.c.slice(0, 7) : null); }
       else if (m.awtad === "oneQ") { var tk = ls(TOK_KEY); if (tk && ls("awtad_tok") === tk) toApp({ awtad: "one", g: tk.slice(-16) }); }
       else if (m.awtad === "shown") { svHide(); }
+      else if (m.awtad === "kbd") { if (window.__kbd) window.__kbd(!!m.on); }
       else if (/^sv(All|Put|Del|Clr)$/.test(m.awtad)) { svMsg(m); }
       else if (m.awtad === "reload") { logEv("تحديث التطبيق"); location.reload(); }
       else if (m.awtad === "ready") { logEv("التطبيق جاهز"); onReady(false); }
