@@ -14,6 +14,7 @@
 <style>
   html,body{margin:0;height:100%;background:#fff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#1d2b27}
   #app{position:fixed;inset:0;width:100%;height:100%;border:0;padding-top:env(safe-area-inset-top);box-sizing:border-box;background:#fff content-box}
+  @media (display-mode:standalone){#app{height:max(100%,100vh)}}
   #snap,#snapX{position:fixed;inset:0;width:100%;height:100%;border:0;padding-top:env(safe-area-inset-top);box-sizing:border-box;background:#fff content-box;z-index:5}
   #snapN{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));background:#1b2a38e6;color:#fff;border-radius:999px;padding:8px 16px;font-size:13.5px;font-weight:600;white-space:nowrap;pointer-events:none}
   #snapN[hidden]{display:none}
@@ -48,23 +49,29 @@
 
 <script src="config.js"></script>
 <script>
+// رقم نسخة هذي الصفحة، يطلع في «المزيد»
+var SHELL_VER = "5 (30/12)";
 (function () {
-  var V = window.visualViewport, F = document.getElementById("app"), sent = false, typing = false, T = [];
-  // الشاشة تصغر بس والكيبورد مفتوح على خانة. الآيفون ممكن يعطي مقاس قديم بعد الرجوع، فما نعتمد على المقاس لحاله
+  // الشاشة كاملة دايماً من الـCSS. تصغر بس وفيه خانة كتابة مفتوحة بلمسة من بعد آخر رجوع للتطبيق، والكيبورد ظاهر
+  var V = window.visualViewport, F = document.getElementById("app"), typing = false, T = [];
   function full() { F.style.height = F.style.top = F.style.bottom = ""; }
-  function kb() {
-    var k = (typing || !sent) && !document.hidden && V && V.scale < 1.05 && window.innerHeight - V.height > 120;
-    if (!k) return full();
+  function fit() {
+    if (!typing || document.hidden || !V || V.scale > 1.05 || window.innerHeight - V.height < 120) return full();
     F.style.height = V.height + "px"; F.style.top = V.offsetTop + "px"; F.style.bottom = "auto";
   }
-  function again() { T.forEach(clearTimeout); kb(); T = [setTimeout(kb, 350), setTimeout(kb, 1200)]; }
-  function back() { full(); if (sent) typing = false; try { window.scrollTo(0, 0); } catch (e) {} again(); }
-  if (V && F) {
-    V.addEventListener("resize", again); V.addEventListener("scroll", kb);
-    document.addEventListener("visibilitychange", function () { if (document.hidden) { full(); if (sent) typing = false; } else back(); });
-    window.addEventListener("pageshow", back);
-    window.__kbd = function (on) { sent = true; typing = on; again(); };
+  function soon() { T.forEach(clearTimeout); fit(); T = [setTimeout(fit, 350), setTimeout(fit, 1200)]; }
+  function reset() {
+    typing = false; T.forEach(clearTimeout); T = []; full();
+    if (document.hidden) return;
+    // الآيفون أحياناً يخلي الصفحة مرفوعة والرسم قديم بعد الرجوع
+    try { window.scrollTo(0, 0); } catch (e) {}
+    F.style.height = "calc(100% - 1px)"; setTimeout(function () { if (!typing) full(); }, 60);
   }
+  if (V) { V.addEventListener("resize", soon); V.addEventListener("scroll", fit); }
+  document.addEventListener("visibilitychange", reset);
+  window.addEventListener("pageshow", reset); window.addEventListener("pagehide", reset);
+  window.addEventListener("orientationchange", soon);
+  window.__kbd = function (on) { typing = !!on && !document.hidden; soon(); };
 })();
 (function () {
   var CFG = self.AWTAD_CFG || {};
@@ -281,6 +288,7 @@
       else if (m.awtad === "oneQ") { var tk = ls(TOK_KEY); if (tk && ls("awtad_tok") === tk) toApp({ awtad: "one", g: tk.slice(-16) }); }
       else if (m.awtad === "shown") { svHide(); }
       else if (m.awtad === "kbd") { if (window.__kbd) window.__kbd(!!m.on); }
+      else if (m.awtad === "verQ") { toApp({ awtad: "ver", v: SHELL_VER }); }
       else if (/^sv(All|Put|Del|Clr)$/.test(m.awtad)) { svMsg(m); }
       else if (m.awtad === "reload") { logEv("تحديث التطبيق"); location.reload(); }
       else if (m.awtad === "ready") { logEv("التطبيق جاهز"); onReady(false); }
