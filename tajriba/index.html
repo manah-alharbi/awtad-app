@@ -12,13 +12,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#1566a6">
 <style>
-  html,body{margin:0;height:100%;background:#fff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#1d2b27}
+  html,body{margin:0;height:100%;background:#1566a6;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:#1d2b27}
   #app{position:fixed;inset:0;width:100%;height:100%;border:0;padding-top:env(safe-area-inset-top);box-sizing:border-box;background:#fff content-box}
-  @media (display-mode:standalone){#app{height:max(100%,100vh)}}
+  #bar0{position:fixed;top:0;left:0;right:0;height:calc(env(safe-area-inset-top) + 4px);z-index:7;background:#1566a6;pointer-events:none}
   #snap,#snapX{position:fixed;inset:0;width:100%;height:100%;border:0;padding-top:env(safe-area-inset-top);box-sizing:border-box;background:#fff content-box;z-index:5}
   #snapN{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));background:#1b2a38e6;color:#fff;border-radius:999px;padding:8px 16px;font-size:13.5px;font-weight:600;white-space:nowrap;pointer-events:none}
   #snapN[hidden]{display:none}
-  #noapp{padding:30px;text-align:center;color:#6b7b76}
+  #noapp{background:#fff;padding:30px;text-align:center;color:#6b7b76}
   #offl{position:fixed;inset:0;z-index:15;background:#fff;padding:60px 30px;text-align:center;line-height:1.8}
   .sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.35);display:none;align-items:flex-end}
   .sheet.on{display:flex}
@@ -37,8 +37,10 @@
   .ln{display:flex;justify-content:space-between;border-bottom:1px solid #e3e9e7;padding:6px 0;font-size:14px}
   .y{color:#1566a6;font-weight:600}.n{color:#c0392b;font-weight:600}
 </style>
+<script>try{var c0=localStorage.getItem("awtn_tint");if(/^#[0-9a-f]{6}$/i.test(c0||"")){document.querySelector("meta[name=theme-color]").setAttribute("content",c0);document.write("<style>html,body,#bar0{background:"+c0+"}</style>")}}catch(e){}</script>
 </head>
 <body>
+<div id="bar0"></div>
 <iframe id="app" title="أوتاد ريفيرا" allow="camera; microphone; geolocation; clipboard-write; web-share"></iframe>
 <div id="noapp" hidden>رابط التطبيق مو مضبوط في config.js</div>
 <div id="snapN" role="status" hidden>الأزرار تشتغل أول ما يجهز التطبيق</div>
@@ -50,9 +52,9 @@
 <script src="config.js"></script>
 <script>
 // رقم نسخة هذي الصفحة، يطلع في «المزيد»
-var SHELL_VER = "5 (30/12)";
+var SHELL_VER = "6 (30/12)";
 (function () {
-  // الشاشة كاملة دايماً من الـCSS. تصغر بس وفيه خانة كتابة مفتوحة بلمسة من بعد آخر رجوع للتطبيق، والكيبورد ظاهر
+  // الشاشة كاملة دايماً من الـCSS (100% = المساحة الظاهرة. لا تستخدم 100vh: في الآيفون المثبت تحسب معها شريط الساعة وينقص الشريط السفلي). تصغر بس وفيه خانة كتابة مفتوحة بلمسة من بعد آخر رجوع للتطبيق، والكيبورد ظاهر
   var V = window.visualViewport, F = document.getElementById("app"), typing = false, T = [];
   function full() { F.style.height = F.style.top = F.style.bottom = ""; }
   function fit() {
@@ -284,7 +286,7 @@ var SHELL_VER = "5 (30/12)";
       if (m.awtad === "hello") { var had = ls(TOK_KEY) || ls("awtad_tok") || ""; given = had; toApp({ awtad: "tok", t: had }); logEv("التطبيق طلب الجلسة: " + (had ? "انعطى" : "ما فيه")); }
       else if (m.awtad === "tokSet" && typeof m.t === "string" && m.t.length < 500) { if (ls(TOK_KEY) !== m.t) { svClr(); ls(TOK_KEY, m.t); logEv("انحفظت الجلسة"); } var base = ls("awtad_tok"); if (!base || base === deadT) { ls("awtad_tok", m.t); deadT = ""; logEv("الدخول صار للنسختين"); } }
       else if (m.awtad === "tokDel") { var was = !!ls(TOK_KEY), mine = ls(TOK_KEY); if (m.x && given && ls("awtad_tok") === given) deadT = given; ls(TOK_KEY, null); if (mine && ls("awtad_tok") === mine) ls("awtad_tok", null); ls(SYNC_KEY, null); svClr(); ls(TINT_KEY, null); tint(); logEv("انمسحت الجلسة" + (was ? "" : " (كانت فاضية)")); }
-      else if (m.awtad === "tint" && typeof m.c === "string") { tint(m.c); ls(TINT_KEY, m.s ? m.c.slice(0, 7) : null); }
+      else if (m.awtad === "tint" && typeof m.c === "string") { tint(m.c); var b0 = $("bar0"); if (b0) b0.remove(); ls(TINT_KEY, m.s ? m.c.slice(0, 7) : null); }
       else if (m.awtad === "oneQ") { var tk = ls(TOK_KEY); if (tk && ls("awtad_tok") === tk) toApp({ awtad: "one", g: tk.slice(-16) }); }
       else if (m.awtad === "shown") { svHide(); }
       else if (m.awtad === "kbd") { if (window.__kbd) window.__kbd(!!m.on); }
